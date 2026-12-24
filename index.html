@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Stickman Archery</title>
+<meta name="claude:search" content="A cartoon stickman archery game. Drag back and release to shoot arrows at a moving enemy stickman, with headshot bonuses and limited arrows. Simple bow and arrow shooting game on a hillside.">
+<style>
+:root{box-sizing:border-box;--bg:#e8f1ee;--ink:#1d3540;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#13242b;--ink:#e4efec}}
+:root[data-theme="dark"]{--bg:#13242b;--ink:#e4efec}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+h1{font-size:1.4rem;margin:0}
+p{margin:0;padding:0 12px;text-align:center}
+canvas{width:min(96%,800px);aspect-ratio:2/1;background:linear-gradient(#9fd3e6,#f6e7b8);border-radius:10px;touch-action:none}
+button{font:inherit;padding:8px 18px;border:0;border-radius:6px;background:#c2432f;color:#fff}
+</style>
+</head>
+<body>
+<h1>Stickman Archery</h1>
+<p>Drag backwards anywhere, then release to shoot. Headshots score 3, body hits 1.</p>
+<canvas id="c" width="800" height="400"></canvas>
+<button id="r">Restart game</button>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');
+let score,arrows,foe,shot,drag,msg,hits,level,ac,best=0;
+try{best=+localStorage.getItem('best')||0}catch(e){}
+function beep(f){try{ac=ac||new AudioContext();ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.12)}catch(e){}}
+function spawn(){foe={x:450+Math.random()*300,base:450,v:.5+(level-1)*.4,d:1}}
+function reset(){score=0;hits=0;level=1;arrows=10;shot=null;drag=null;msg='';spawn()}
+function line(a,b,d,e){x.beginPath();x.moveTo(a,b);x.lineTo(d,e);x.stroke()}
+function man(px,col){
+  x.strokeStyle=col;x.lineWidth=5;x.lineCap='round';
+  x.beginPath();x.arc(px,262,13,0,7);x.stroke();
+  line(px,275,px,318);line(px,318,px-14,350);line(px,318,px+14,350);
+  line(px,287,px-18,305);line(px,287,px+18,305);
+}
+function aim(e){const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)*800/r.width,y:(e.clientY-r.top)*400/r.height}}
+function power(){
+  let vx=(drag.a.x-drag.b.x)*.11,vy=(drag.a.y-drag.b.y)*.11;
+  const s=Math.hypot(vx,vy),k=s>17?17/s:1;
+  return{vx:vx*k,vy:vy*k}
+}
+c.onpointerdown=e=>{if(!shot&&arrows){c.setPointerCapture(e.pointerId);const p=aim(e);drag={a:p,b:p}}};
+c.onpointermove=e=>{if(drag)drag.b=aim(e)};
+c.onpointerup=()=>{
+  if(!drag)return;
+  const v=power();drag=null;
+  if(Math.hypot(v.vx,v.vy)<3)return;
+  shot={x:90,y:285,...v};arrows--;msg='';beep(300);
+};
+c.onpointercancel=()=>drag=null;
+document.getElementById('r').onclick=reset;
+function step(){
+  foe.x+=foe.v*foe.d;
+  if(foe.x>770||foe.x<430)foe.d*=-1;
+  if(!shot)return;
+  for(let i=0;i<4&&shot;i++){
+    shot.x+=shot.vx/4;shot.y+=shot.vy/4;shot.vy+=.3/4;
+    const dx=Math.abs(shot.x-foe.x);
+    const head=Math.hypot(dx,shot.y-262)<16;
+    const body=dx<10&&shot.y>275&&shot.y<350;
+    if(head||body){score+=head?3:1;msg=head?'Headshot! +3':'Hit! +1';shot=null;beep(head?900:600);
+      if(++hits%3==0){level++;arrows+=4;msg='Level '+level+'! 4 extra arrows'}
+      if(score>best){best=score;try{localStorage.setItem('best',best)}catch(e){}}
+      spawn()}
+    else if(level>=3&&shot.x>290&&shot.x<310&&shot.y>270){msg='Hit the wall';shot=null;beep(120)}
+    else if(shot.y>350||shot.x>800||shot.x<0){msg='Missed';shot=null}
+  }
+}
+function draw(){
+  step();
+  x.clearRect(0,0,800,400);
+  x.fillStyle='#5c8a4a';x.fillRect(0,350,800,50);
+  man(70,'#1d3540');man(foe.x,'#c2432f');
+  if(level>=3){x.fillStyle='#8a6d55';x.fillRect(290,270,20,80)}
+  x.strokeStyle='#7a4a24';x.lineWidth=4;x.beginPath();x.arc(80,285,28,-1.3,1.3);x.stroke();
+  if(shot){
+    const a=Math.atan2(shot.vy,shot.vx);
+    x.strokeStyle='#222';x.lineWidth=3;
+    line(shot.x-32*Math.cos(a),shot.y-32*Math.sin(a),shot.x,shot.y);
+  }
+  if(drag){
+    let{vx,vy}=power(),px=90,py=285;
+    x.fillStyle='#1d3540';
+    for(let i=0;i<30;i++){px+=vx;py+=vy;vy+=.3;if(i%3==2){x.beginPath();x.arc(px,py,3,0,7);x.fill()}}
+  }
+  x.fillStyle='#1d3540';x.font='bold 22px system-ui';x.textAlign='left';
+  x.fillText('Score: '+score,20,35);x.fillText('Arrows: '+arrows,20,65);
+  x.fillText('Level: '+level,200,35);x.fillText('Best: '+best,200,65);
+  x.textAlign='center';x.fillText(msg,400,100);
+  if(!arrows&&!shot)x.fillText('Game over. Your score: '+score+'. Press Restart game.',400,160);
+  requestAnimationFrame(draw);
+}
+reset();draw();
+</script>
+</body>
+</html>
